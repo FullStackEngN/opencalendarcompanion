@@ -18,16 +18,23 @@ public interface ICalendarSource
     Task<CalendarData> GetAsync(DateTime start, DateTime end, CancellationToken ct = default);
 }
 
+interface ITokenProvider
+{
+    string Host { get; }
+    Task<string> GetTokenAsync();
+    void Invalidate();
+}
+
 // Reads the signed-in user's calendar from the Outlook REST API (the same API Outlook on the web uses).
-sealed partial class OutlookRestSource(OwaTokenProvider tokens) : ICalendarSource
+sealed partial class OutlookRestSource(ITokenProvider tokens, HttpClient? client = null) : ICalendarSource
 {
     const string Select = "Subject,Start,End,Categories,IsOnlineMeeting,OnlineMeeting,OnlineMeetingUrl,ShowAs,ResponseStatus,Location,Organizer,IsAllDay,IsCancelled,Type,WebLink,IsOrganizer,BodyPreview,SeriesMasterId";
-    static readonly HttpClient http = new();
-    IReadOnlyDictionary<string, string>? categories;
+    static readonly HttpClient SharedHttp = new();
+    readonly HttpClient http = client ?? SharedHttp;
 
     public async Task<CalendarData> GetAsync(DateTime start, DateTime end, CancellationToken ct = default)
     {
-        categories ??= await GetCategoriesAsync(ct);
+        var categories = await GetCategoriesAsync(ct);
         var events = new List<CalendarEvent>();
         string? url = $"{tokens.Host}/api/v2.0/me/calendarview?startDateTime={start:yyyy-MM-ddTHH:mm:ss}&endDateTime={end:yyyy-MM-ddTHH:mm:ss}&$top=250&$orderby=Start/DateTime&$select={Select}";
         while (url != null)
@@ -107,6 +114,6 @@ sealed partial class OutlookRestSource(OwaTokenProvider tokens) : ICalendarSourc
         return m.Success ? m.Value.TrimEnd('.', ',', ')', '>') : null;
     }
 
-    [GeneratedRegex(@"https://(?:teams\.microsoft\.com/l/meetup-join|teams\.live\.com/meet|[\w.-]*zoom\.us/(?:j|my|w)/|meet\.google\.com/|[\w.-]*webex\.com/(?:meet|join|[\w.-]+/j\.php)|[\w.-]*gotomeeting\.com/join|[\w.-]*chime\.aws/)[^\s""'<>]*", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"https://(?:teams\.microsoft\.com/l/meetup-join|teams\.live\.com/meet|(?:[\w-]+\.)*zoom\.us/(?:j|my|w)/|meet\.google\.com/|(?:[\w-]+\.)*webex\.com/(?:meet|join|[\w.-]+/j\.php)|(?:[\w-]+\.)*gotomeeting\.com/join|(?:[\w-]+\.)*chime\.aws/)[^\s""'<>]*", RegexOptions.IgnoreCase)]
     private static partial Regex JoinUrlRegex();
 }

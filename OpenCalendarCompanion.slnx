@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/OpenCalendarCompanion/OpenCalendarCompanion.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenCalendarCompanion.Tests/OpenCalendarCompanion.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -8,7 +8,7 @@ namespace OpenCalendarCompanion;
 // Gets an Outlook REST token by letting Outlook on the web sign in (via Windows SSO) inside a
 // WebView2 we host, then reading the Authorization header OWA itself sends. The token is only
 // ever held in memory and is never written to disk or logged.
-sealed class OwaTokenProvider : IDisposable
+sealed class OwaTokenProvider : ITokenProvider, IDisposable
 {
     const string OwaUrl = "https://outlook.office.com/calendar/view/day";
     static readonly TimeSpan SignInPromptDelay = TimeSpan.FromSeconds(20);

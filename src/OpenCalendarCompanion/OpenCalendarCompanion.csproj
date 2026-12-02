@@ -33,6 +33,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="OpenCalendarCompanion.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The UI is embedded so the exe has no loose files; see PopupForm.ServeEmbedded. -->
     <EmbeddedResource Include="wwwroot\**\*" LogicalName="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

@@ -62,6 +62,8 @@ The WebView2 profile (cookies, sign-in state) is stored in `%LOCALAPPDATA%\OpenC
 dotnet run --project src\OpenCalendarCompanion
 ```
 
+Run the regression tests with `dotnet test OpenCalendarCompanion.slnx`.
+
 The popup opens when the app starts. Pass `--background` to start with only the tray icon (that's what **Start with Windows** uses). Starting the app again opens the popup of the running instance.
 
 To build the same single-file exe as a release:
@@ -74,7 +76,7 @@ dotnet publish src\OpenCalendarCompanion -c Release -r win-x64 --self-contained
 
 [`build.yml`](.github/workflows/build.yml) runs when a `v*` tag is pushed (for example `git tag v0.1.0 && git push origin v0.1.0`). It uses GitVersion for the version, publishes self-contained x64 and ARM64 exes, signs them with Azure Trusted Signing, and attaches zips to a GitHub release. Those zips are what the in-app updater downloads. [`ci.yml`](.github/workflows/ci.yml) builds every push and pull request.
 
-Signing runs only when these repository secrets are set: `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID`. Without them the release is built unsigned. The optional repository variables `SIGNING_ENDPOINT`, `SIGNING_ACCOUNT`, and `SIGNING_PROFILE` override the Trusted Signing endpoint, account, and certificate profile.
+If `AZURE_CLIENT_ID` is unset, the release is built unsigned. If it is set, signing also requires `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID`; incomplete credentials cause the build to fail. The optional repository variables `SIGNING_ENDPOINT`, `SIGNING_ACCOUNT`, and `SIGNING_PROFILE` override the Trusted Signing endpoint, account, and certificate profile.
 
 ### Developing the UI
 

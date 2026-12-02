@@ -39,3 +39,6 @@ jobs:
 
     - name: Build
       run: dotnet build OpenCalendarCompanion.slnx --configuration Release --no-restore
+
+    - name: Test
+      run: dotnet test OpenCalendarCompanion.slnx --configuration Release --no-build
