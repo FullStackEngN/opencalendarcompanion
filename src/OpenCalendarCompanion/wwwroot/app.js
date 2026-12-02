@@ -425,7 +425,7 @@ function renderUpNext() {
   const started = ev.s <= new Date();
   el.replaceChildren(h("span", { class: "label" }, started ? "Now" : "Up next"),
     h("span", { class: "subject" }, ev.subject),
-    started ? null : h("span", { class: "when" }, `Starts in ${duration(ev.s - new Date())}`));
+    ...(started ? [] : [h("span", { class: "when" }, `Starts in ${duration(ev.s - new Date())}`)]));
   el.onclick = () => (ev.joinUrl ? join(ev) : openEvent(ev));
   el.title = ev.joinUrl ? "Join" : "Open";
   el.hidden = false;
