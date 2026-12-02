@@ -1,0 +1,112 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace OpenCalendarCompanion;
+
+public sealed record CalendarEvent(
+    string Id, string Subject, string Start, string End, bool IsAllDay, bool IsCancelled,
+    string ShowAs, string Response, string? Location, string? Organizer, string? OrganizerEmail,
+    bool IsOrganizer, bool IsRecurring, string? Category, string? JoinUrl, string? WebLink, string? Preview);
+
+public sealed record CalendarData(IReadOnlyList<CalendarEvent> Events, IReadOnlyDictionary<string, string> Categories);
+
+public interface ICalendarSource
+{
+    Task<CalendarData> GetAsync(DateTime start, DateTime end, CancellationToken ct = default);
+}
+
+// Reads the signed-in user's calendar from the Outlook REST API (the same API Outlook on the web uses).
+sealed partial class OutlookRestSource(OwaTokenProvider tokens) : ICalendarSource
+{
+    const string Select = "Subject,Start,End,Categories,IsOnlineMeeting,OnlineMeeting,OnlineMeetingUrl,ShowAs,ResponseStatus,Location,Organizer,IsAllDay,IsCancelled,Type,WebLink,IsOrganizer,BodyPreview,SeriesMasterId";
+    static readonly HttpClient http = new();
+    IReadOnlyDictionary<string, string>? categories;
+
+    public async Task<CalendarData> GetAsync(DateTime start, DateTime end, CancellationToken ct = default)
+    {
+        categories ??= await GetCategoriesAsync(ct);
+        var events = new List<CalendarEvent>();
+        string? url = $"{tokens.Host}/api/v2.0/me/calendarview?startDateTime={start:yyyy-MM-ddTHH:mm:ss}&endDateTime={end:yyyy-MM-ddTHH:mm:ss}&$top=250&$orderby=Start/DateTime&$select={Select}";
+        while (url != null)
+        {
+            var json = await GetJsonAsync(url, ct);
+            foreach (var e in json["value"]!.AsArray()) events.Add(Map(e!));
+            url = (string?)json["@odata.nextLink"];
+        }
+        return new CalendarData(events, categories);
+    }
+
+    async Task<IReadOnlyDictionary<string, string>> GetCategoriesAsync(CancellationToken ct)
+    {
+        try
+        {
+            var json = await GetJsonAsync($"{tokens.Host}/api/v2.0/me/MasterCategories", ct);
+            return json["value"]!.AsArray().ToDictionary(c => (string)c!["DisplayName"]!, c => (string?)c!["Color"] ?? "None", StringComparer.OrdinalIgnoreCase);
+        }
+        catch (HttpRequestException) { return new Dictionary<string, string>(); }
+    }
+
+    async Task<JsonNode> GetJsonAsync(string url, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var token = await tokens.GetTokenAsync();
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            var parts = token.Split(' ', 2);
+            req.Headers.Authorization = new AuthenticationHeaderValue(parts[0], parts[1]);
+            req.Headers.Add("Prefer", $"outlook.timezone=\"{TimeZoneInfo.Local.Id}\"");
+            using var res = await http.SendAsync(req, ct);
+            if (res.StatusCode == HttpStatusCode.Unauthorized && attempt == 0) { tokens.Invalidate(); continue; }
+            res.EnsureSuccessStatusCode();
+            return JsonNode.Parse(await res.Content.ReadAsStringAsync(ct))!;
+        }
+    }
+
+    static CalendarEvent Map(JsonNode e)
+    {
+        string? S(params string[] path)
+        {
+            JsonNode? n = e;
+            foreach (var p in path) { n = n?[p]; if (n == null) return null; }
+            return n.GetValueKind() == JsonValueKind.String ? (string?)n : null;
+        }
+        var preview = S("BodyPreview");
+        var location = S("Location", "DisplayName");
+        var join = S("OnlineMeeting", "JoinUrl") ?? S("OnlineMeetingUrl") ?? FindJoinUrl(location) ?? FindJoinUrl(preview);
+        var cats = e["Categories"]?.AsArray();
+        return new CalendarEvent(
+            Id: S("Id") ?? Guid.NewGuid().ToString(),
+            Subject: S("Subject") ?? "(No title)",
+            Start: Trim(S("Start", "DateTime")),
+            End: Trim(S("End", "DateTime")),
+            IsAllDay: e["IsAllDay"]?.GetValue<bool>() ?? false,
+            IsCancelled: e["IsCancelled"]?.GetValue<bool>() ?? false,
+            ShowAs: S("ShowAs") ?? "Busy",
+            Response: S("ResponseStatus", "Response") ?? "None",
+            Location: string.IsNullOrWhiteSpace(location) ? null : location,
+            Organizer: S("Organizer", "EmailAddress", "Name"),
+            OrganizerEmail: S("Organizer", "EmailAddress", "Address"),
+            IsOrganizer: e["IsOrganizer"]?.GetValue<bool>() ?? false,
+            IsRecurring: S("Type") is "Occurrence" or "Exception" || S("SeriesMasterId") != null,
+            Category: cats is { Count: > 0 } ? (string?)cats[0] : null,
+            JoinUrl: join,
+            WebLink: S("WebLink"),
+            Preview: preview);
+    }
+
+    // "2026-05-04T09:00:00.0000000" -> "2026-05-04T09:00:00" (local time, which JavaScript parses as local).
+    static string Trim(string? dt) => dt is { Length: >= 19 } ? dt[..19] : dt ?? "";
+
+    internal static string? FindJoinUrl(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return null;
+        var m = JoinUrlRegex().Match(text);
+        return m.Success ? m.Value.TrimEnd('.', ',', ')', '>') : null;
+    }
+
+    [GeneratedRegex(@"https://(?:teams\.microsoft\.com/l/meetup-join|teams\.live\.com/meet|[\w.-]*zoom\.us/(?:j|my|w)/|meet\.google\.com/|[\w.-]*webex\.com/(?:meet|join|[\w.-]+/j\.php)|[\w.-]*gotomeeting\.com/join|[\w.-]*chime\.aws/)[^\s""'<>]*", RegexOptions.IgnoreCase)]
+    private static partial Regex JoinUrlRegex();
+}
