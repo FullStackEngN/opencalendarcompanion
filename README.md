@@ -39,7 +39,8 @@ The WebView2 profile (cookies, sign-in state) is stored in `%LOCALAPPDATA%\OpenC
 
 - Windows 10 or 11
 - [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (preinstalled on Windows 11)
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) to build
+- [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) to run
+- [.NET 8 SDK (or newer)](https://dotnet.microsoft.com/download) to build
 
 ## Build and run
 
