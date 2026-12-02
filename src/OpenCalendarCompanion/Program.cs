@@ -10,11 +10,15 @@ static class Program
     [STAThread]
     static void Main()
     {
+        // When launched from a pinned taskbar icon the cursor is still on that icon; remember it
+        // so the popup opens there once the calendar is ready.
+        var launchPoint = Cursor.Position;
         using var mutex = new Mutex(true, @"Local\OpenCalendarCompanion", out var first);
         using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\OpenCalendarCompanion.Show");
         if (!first) { showSignal.Set(); return; }
         ApplicationConfiguration.Initialize();
-        Application.Run(new TrayContext(showSignal, Environment.GetCommandLineArgs().Contains("--show")));
+        var background = Environment.GetCommandLineArgs().Contains("--background");
+        Application.Run(new TrayContext(showSignal, background ? null : launchPoint));
     }
 }
 
@@ -27,8 +31,9 @@ sealed class TrayContext : ApplicationContext
     OwaTokenProvider? tokens;
     PopupForm? popup;
 
-    public TrayContext(EventWaitHandle showSignal, bool showOnStart)
+    public TrayContext(EventWaitHandle showSignal, Point? showAt)
     {
+        if (IsStartupEnabled()) SetStartup(true); // keep the Run entry pointing at this exe with --background
         var startup = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupEnabled(), CheckOnClick = true };
         startup.CheckedChanged += (_, _) => SetStartup(startup.Checked);
         var menu = new ContextMenuStrip();
@@ -37,17 +42,19 @@ sealed class TrayContext : ApplicationContext
         menu.Items.Add("Sign in...", null, (_, _) => { tokens?.ShowForSignIn(); popup?.RequestRefresh(); });
         menu.Items.Add(startup);
         menu.Items.Add("Switch account...", null, async (_, _) => { if (tokens != null) await tokens.SwitchAccountAsync(); popup?.RequestRefresh(); });
+        menu.Items.Add("Check for updates...", null, async (_, _) => await Updater.CheckAsync(interactive: true));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => ExitThread());
 
         tray = new NotifyIcon { Icon = AppIcon.Get(), Text = "Open Calendar Companion", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) popup?.Toggle(); };
         var sync = SynchronizationContext.Current!;
-        ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => sync.Post(_ => popup?.ShowPopup(), null), null, -1, false);
-        _ = StartAsync(showOnStart);
+        ThreadPool.RegisterWaitForSingleObject(showSignal, (_, _) => sync.Post(_ => popup?.ShowPopup(Cursor.Position), null), null, -1, false);
+        _ = StartAsync(showAt);
+        _ = Updater.CheckAsync(interactive: false);
     }
 
-    async Task StartAsync(bool showOnStart)
+    async Task StartAsync(Point? showAt)
     {
         try
         {
@@ -56,8 +63,9 @@ sealed class TrayContext : ApplicationContext
             tokens = new OwaTokenProvider(env);
             await tokens.InitAsync();
             popup = new PopupForm(new OutlookRestSource(tokens));
+            popup.FormClosed += (_, _) => ExitThread(); // "Close window" from the taskbar quits the app
             await popup.InitAsync(env);
-            if (showOnStart) popup.ShowPopup();
+            if (showAt != null) popup.ShowPopup(showAt);
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -76,7 +84,7 @@ sealed class TrayContext : ApplicationContext
     static void SetStartup(bool on)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-        if (on) key.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
+        if (on) key.SetValue(RunName, $"\"{Environment.ProcessPath}\" --background");
         else key.DeleteValue(RunName, false);
     }
 

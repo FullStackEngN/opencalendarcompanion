@@ -2,23 +2,39 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>OpenCalendarCompanion</AssemblyName>
     <RootNamespace>OpenCalendarCompanion</RootNamespace>
-    <Version>0.1.0</Version>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
+
+    <!-- Local builds are 0.1.0; release builds get their version from the git tag (GitVersion). -->
+    <Version>0.1.0</Version>
+    <Authors>Scott Hanselman</Authors>
+    <Company>Scott Hanselman</Company>
+    <Product>Open Calendar Companion</Product>
+    <Description>A tiny read-only Microsoft 365 calendar for the Windows taskbar</Description>
+    <Copyright>Copyright © 2026 Scott Hanselman</Copyright>
+
+    <!-- Publish as one portable, self-contained exe. -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="Updatum" Version="1.4.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The UI is embedded so the exe has no loose files; see PopupForm.ServeEmbedded. -->
+    <EmbeddedResource Include="wwwroot\**\*" LogicalName="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

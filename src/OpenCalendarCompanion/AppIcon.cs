@@ -11,6 +11,12 @@ static class AppIcon
     public static Icon Get()
     {
         if (cached != null) return cached;
+        try
+        {
+            if (Environment.ProcessPath is { } exe && Icon.ExtractAssociatedIcon(exe) is { } embedded)
+                return cached = embedded;
+        }
+        catch { }
         using var bmp = new Bitmap(64, 64);
         using (var g = Graphics.FromImage(bmp))
         {

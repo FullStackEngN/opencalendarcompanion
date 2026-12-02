@@ -1,0 +1,147 @@
+name: Build Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  PROJECT: src/OpenCalendarCompanion/OpenCalendarCompanion.csproj
+  BIN: src/OpenCalendarCompanion/bin/Release/net10.0-windows
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: '10.0.x'
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v6
+      with:
+        path: ~\.nuget\packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Restore dependencies
+      run: dotnet restore OpenCalendarCompanion.slnx
+
+    - name: Install GitVersion
+      uses: gittools/actions/gitversion/setup@v4
+      with:
+        versionSpec: '6.4.x'
+
+    - name: GitVersion
+      uses: gittools/actions/gitversion/execute@v4
+      id: gitversion
+
+    - name: Set version environment variables
+      shell: pwsh
+      run: |
+        $version = '${{ steps.gitversion.outputs.semVer }}'
+        $fullVersion = '${{ steps.gitversion.outputs.fullSemVer }}'
+        # Assembly version must be 4-part (x.y.z.w)
+        $assemblyVersion = "${{ steps.gitversion.outputs.major }}.${{ steps.gitversion.outputs.minor }}.${{ steps.gitversion.outputs.patch }}.0"
+        Write-Host "Version $version ($fullVersion), assembly $assemblyVersion"
+        echo "VERSION=$version" >> $env:GITHUB_ENV
+        echo "FULLVERSION=$fullVersion" >> $env:GITHUB_ENV
+        echo "ASSEMBLY_VERSION=$assemblyVersion" >> $env:GITHUB_ENV
+
+    - name: Build x64 and ARM64
+      shell: pwsh
+      run: |
+        foreach ($rid in 'win-x64', 'win-arm64') {
+          dotnet publish $env:PROJECT -c Release -r $rid --self-contained `
+            /p:DebugType=None /p:DebugSymbols=false `
+            /p:Version=$env:VERSION `
+            /p:AssemblyVersion=$env:ASSEMBLY_VERSION `
+            /p:FileVersion=$env:ASSEMBLY_VERSION `
+            /p:AssemblyInformationalVersion=$env:FULLVERSION
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        }
+
+    - name: Check for signing secrets
+      id: signing
+      shell: pwsh
+      env:
+        CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      run: echo "enabled=$(if ($env:CLIENT_ID) { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
+
+    - name: Azure Login
+      if: steps.signing.outputs.enabled == 'true'
+      uses: azure/login@v3
+      with:
+        creds: '{"clientId":"${{ secrets.AZURE_CLIENT_ID }}","clientSecret":"${{ secrets.AZURE_CLIENT_SECRET }}","subscriptionId":"${{ secrets.AZURE_SUBSCRIPTION_ID }}","tenantId":"${{ secrets.AZURE_TENANT_ID }}"}'
+
+    - name: Sign executables with Trusted Signing
+      if: steps.signing.outputs.enabled == 'true'
+      uses: azure/trusted-signing-action@v1
+      with:
+        azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+        azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+        azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+        endpoint: ${{ vars.SIGNING_ENDPOINT || 'https://wus2.codesigning.azure.net/' }}
+        signing-account-name: ${{ vars.SIGNING_ACCOUNT || 'hanselman' }}
+        certificate-profile-name: ${{ vars.SIGNING_PROFILE || 'WindowsEdgeLight' }}
+        files-folder: ${{ github.workspace }}\src\OpenCalendarCompanion\bin\Release\net10.0-windows
+        files-folder-filter: exe
+        files-folder-recurse: true
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+
+    - name: Prepare artifacts
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+        foreach ($rid in 'win-x64', 'win-arm64') {
+          # A zip with the exe and README makes Updatum treat the app as portable.
+          $tmp = "temp-$rid"
+          New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+          Copy-Item "$env:BIN/$rid/publish/OpenCalendarCompanion.exe" $tmp
+          Copy-Item README.md $tmp
+          Compress-Archive -Path "$tmp/*" -DestinationPath "artifacts/OpenCalendarCompanion-v$env:VERSION-$rid.zip"
+          Remove-Item $tmp -Recurse -Force
+        }
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v7
+      with:
+        name: OpenCalendarCompanion-Release
+        path: artifacts/*.zip
+
+    - name: Create Release
+      if: startsWith(github.ref, 'refs/tags/')
+      uses: softprops/action-gh-release@v3
+      with:
+        files: artifacts/*.zip
+        generate_release_notes: true
+        body: |
+          ## Open Calendar Companion ${{ github.ref_name }}
+
+          ### 📦 Downloads
+
+          | File | Platform |
+          |------|----------|
+          | `OpenCalendarCompanion-${{ github.ref_name }}-win-x64.zip` | Intel/AMD 64-bit Windows |
+          | `OpenCalendarCompanion-${{ github.ref_name }}-win-arm64.zip` | ARM64 Windows (Surface, Snapdragon) |
+
+          **Portable and self-contained**: unzip, run `OpenCalendarCompanion.exe`, and pin it to your taskbar. No install, no .NET needed. It checks for updates on start.
+
+          ---
+        append_body: true
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
