@@ -4,13 +4,15 @@ A tiny Windows app that you pin to your taskbar. Click it to see your Microsoft 
 
 It is an unofficial, open-source, read-only stand-in for the Microsoft 365 "Calendar companion" app, built to look and feel like it.
 
+**This is an independent project. It is not a Microsoft product and is not affiliated with, endorsed by, or supported by Microsoft.**
+
 ![Open Calendar Companion showing a day of demo meetings](docs/screenshot.png)
 
 ## Why this exists
 
 The Microsoft 365 Calendar companion was one of my favorite little apps. It sat on the taskbar, opened instantly, showed my day in color, and had a Join button right where I needed it, all without loading the whole of Outlook. Microsoft is [retiring the Microsoft 365 companion apps](https://learn.microsoft.com/microsoft-365-apps/companions/companion-app-retirement) (People, Files, and Calendar), and they stop working on **December 16, 2026**.
 
-This project is an homage to that fantastic app: a small, faithful, open-source take on it, so the people who loved it have somewhere to go. Thank you to the team that built the original. It's not affiliated with Microsoft.
+This project is an homage to that fantastic app: a small, faithful, open-source take on it, so the people who loved it have somewhere to go. It is made with love and appreciation for everyone who worked so hard on the Microsoft 365 companion apps. Thank you for building them.
 
 ## Install
 
@@ -48,7 +50,7 @@ The WebView2 profile (cookies, sign-in state) is stored in `%LOCALAPPDATA%\OpenC
 
 - **Unofficial.** It depends on how Outlook on the web behaves today. If Microsoft changes that, the app may stop working until it's updated.
 - Your organization's policies still apply. If you can't use Outlook on the web in Edge, this won't work either.
-- It is not affiliated with or supported by Microsoft.
+- Some sign-in or Conditional Access scenarios may not complete promptly. This release has no sign-in timeout; if sign-in gets stuck, cancel it or exit and restart the app.
 
 ## Requirements
 
@@ -74,7 +76,7 @@ dotnet publish src\OpenCalendarCompanion -c Release -r win-x64 --self-contained
 
 ### Releases and signing
 
-[`build.yml`](.github/workflows/build.yml) runs when a `v*` tag is pushed (for example `git tag v0.1.0 && git push origin v0.1.0`). It uses GitVersion for the version, publishes self-contained x64 and ARM64 exes, signs them with Azure Trusted Signing, and attaches zips to a GitHub release. Those zips are what the in-app updater downloads. [`ci.yml`](.github/workflows/ci.yml) builds every push and pull request.
+[`build.yml`](.github/workflows/build.yml) runs when a `v*` tag is pushed (for example `git tag vX.Y.Z && git push origin vX.Y.Z`). It uses GitVersion for the version, publishes self-contained x64 and ARM64 exes, signs them with Azure Trusted Signing, and attaches zips to a GitHub release. Each zip includes the executable, README, and MIT license. Those zips are what the in-app updater downloads. [`ci.yml`](.github/workflows/ci.yml) builds every push and pull request.
 
 If `AZURE_CLIENT_ID` is unset, the release is built unsigned. If it is set, signing also requires `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID`; incomplete credentials cause the build to fail. The optional repository variables `SIGNING_ENDPOINT`, `SIGNING_ACCOUNT`, and `SIGNING_PROFILE` override the Trusted Signing endpoint, account, and certificate profile.
 
@@ -95,4 +97,4 @@ Environment variables for debugging:
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). This software is provided **as is, without warranty of any kind, express or implied**. See the license for details.

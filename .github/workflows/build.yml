@@ -108,11 +108,12 @@ jobs:
       run: |
         New-Item -ItemType Directory -Path artifacts -Force | Out-Null
         foreach ($rid in 'win-x64', 'win-arm64') {
-          # A zip with the exe and README makes Updatum treat the app as portable.
+          # Keep the executable, README, and license together in the portable archive.
           $tmp = "temp-$rid"
           New-Item -ItemType Directory -Path $tmp -Force | Out-Null
           Copy-Item "$env:BIN/$rid/publish/OpenCalendarCompanion.exe" $tmp
           Copy-Item README.md $tmp
+          Copy-Item LICENSE $tmp
           Compress-Archive -Path "$tmp/*" -DestinationPath "artifacts/OpenCalendarCompanion-v$env:VERSION-$rid.zip"
           Remove-Item $tmp -Recurse -Force
         }
